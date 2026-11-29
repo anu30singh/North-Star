@@ -3,6 +3,17 @@ import fs from "node:fs";
 import duckdb from "duckdb";
 import type { RequestEvent } from "../types/telemetry";
 
+export type LocalUser = {
+	id: number;
+	name: string;
+	email: string;
+};
+
+export type LocalAuthUser = LocalUser & {
+	password_salt: string;
+	password_hash: string;
+};
+
 const dataDirectory = process.env.DATA_DIR
 	? path.resolve(process.env.DATA_DIR)
 	: path.resolve(process.cwd(), "..", "..", "data");
@@ -12,7 +23,9 @@ const databasePath = path.join(dataDirectory, "northstar-v2.duckdb");
 const database = new duckdb.Database(databasePath);
 const connection = database.connect();
 
-function run(sql: string, params: unknown[] = []): Promise<void> {
+type SqlParameter = string | number | boolean | Date | null;
+
+function run(sql: string, params: SqlParameter[] = []): Promise<void> {
 	return new Promise((resolve, reject) => {
 		connection.run(sql, ...params, (error: Error | null) => {
 			if (error) reject(error);
@@ -21,11 +34,11 @@ function run(sql: string, params: unknown[] = []): Promise<void> {
 	});
 }
 
-function all<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+function all<T>(sql: string, params: SqlParameter[] = []): Promise<T[]> {
 	return new Promise((resolve, reject) => {
-		connection.all(sql, ...params, (error: Error | null, rows: T[]) => {
+		connection.all(sql, ...params, (error, rows) => {
 			if (error) reject(error);
-			else resolve(rows);
+			else resolve(rows as T[]);
 		});
 	});
 }
@@ -64,6 +77,80 @@ export async function initializeDatabase(): Promise<void> {
 			related_trace_ids VARCHAR
 		)
 	`);
+
+	await run(`
+		CREATE TABLE IF NOT EXISTS local_users (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			name VARCHAR NOT NULL,
+			email VARCHAR NOT NULL UNIQUE,
+			password_salt VARCHAR NOT NULL,
+			password_hash VARCHAR NOT NULL,
+			created_at TIMESTAMP NOT NULL DEFAULT current_timestamp
+		)
+	`);
+
+	await run(`
+		CREATE TABLE IF NOT EXISTS auth_sessions (
+			token_hash VARCHAR PRIMARY KEY,
+			expires_at TIMESTAMP NOT NULL
+		)
+	`);
+}
+
+export async function getLocalUser(): Promise<LocalUser | null> {
+	const rows = await all<LocalUser>(`
+		SELECT id, name, email FROM local_users WHERE id = 1
+	`);
+	return rows[0] ?? null;
+}
+
+export async function getLocalAuthUserByEmail(
+	email: string,
+): Promise<LocalAuthUser | null> {
+	const rows = await all<LocalAuthUser>(`
+		SELECT id, name, email, password_salt, password_hash
+		FROM local_users
+		WHERE email = ?
+	`, [email]);
+	return rows[0] ?? null;
+}
+
+export async function insertLocalUser(user: {
+	name: string;
+	email: string;
+	passwordSalt: string;
+	passwordHash: string;
+}): Promise<void> {
+	await run(`
+		INSERT INTO local_users (id, name, email, password_salt, password_hash)
+		VALUES (1, ?, ?, ?, ?)
+	`, [user.name, user.email, user.passwordSalt, user.passwordHash]);
+}
+
+export async function createAuthSession(
+	tokenHash: string,
+	expiresAt: Date,
+): Promise<void> {
+	await run(`DELETE FROM auth_sessions WHERE expires_at <= current_timestamp`);
+	await run(
+		`INSERT INTO auth_sessions (token_hash, expires_at) VALUES (?, ?)`,
+		[tokenHash, expiresAt],
+	);
+}
+
+export async function getUserForSession(tokenHash: string): Promise<LocalUser | null> {
+	const rows = await all<LocalUser>(`
+		SELECT users.id, users.name, users.email
+		FROM auth_sessions AS sessions
+		JOIN local_users AS users ON users.id = 1
+		WHERE sessions.token_hash = ?
+			AND sessions.expires_at > current_timestamp
+	`, [tokenHash]);
+	return rows[0] ?? null;
+}
+
+export async function deleteAuthSession(tokenHash: string): Promise<void> {
+	await run(`DELETE FROM auth_sessions WHERE token_hash = ?`, [tokenHash]);
 }
 
 export async function insertRequestEvents(events: RequestEvent[]): Promise<void> {

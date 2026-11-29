@@ -22,6 +22,7 @@ It reports telemetry evidence; it does not automatically determine root cause.
 - Basic threshold-based incident detection and deduplication
 - Incident list/detail/status and trace evidence APIs
 - React dashboard for overview, services, analytics, and incidents
+- First-run local account setup, password login, and session logout
 - Express demo service with configurable payment failures and latency
 - Importable Postman collection and local environment
 
@@ -91,7 +92,16 @@ npm run dev
 
 The API listens on `http://localhost:4000`. By default, DuckDB data is stored
 under `data\northstar-v2.duckdb` in the repository. Set `DATA_DIR` to override
-the storage directory.
+the storage directory. The API binds to `127.0.0.1` by default.
+
+On the first visit, choose **Get started** to create the one local account.
+Use its email and password on subsequent visits. The dashboard uses an
+HttpOnly session cookie that expires after 24 hours. Passwords are hashed with
+Node.js `scrypt`; the database stores the salt and hash, not the password.
+
+This local MVP does not send email and has no self-service password recovery.
+Keep the DuckDB file backed up; losing the account password requires local
+account recovery outside the app.
 
 ### 2. OpenTelemetry Collector
 
@@ -154,19 +164,27 @@ Import these files into Postman and select the **NorthStar Local** environment:
 - `postman/NorthStar.postman_collection.json`
 - `postman/NorthStar Local.postman_environment.json`
 
-Run **API health**, then **Ingest OTLP trace batch (creates demo data)**. The
-sample sends six request spans directly to the API, stores them in DuckDB, and
-may create an incident. This is a useful API/dashboard demo, but it bypasses
-the Collector and demo service. The incident-list request captures IDs used by
-the incident detail, evidence, status, and trace requests.
+Run **Check first-time setup**, then **Create first local account** once, or
+**Login** if the account already exists. Postman stores the HttpOnly cookie in
+its cookie jar. Then run **API health** and **Ingest OTLP trace batch (creates
+demo data)**. The sample sends six request spans directly to the API, stores
+them in DuckDB, and may create an incident. This is a useful API/dashboard
+demo, but it bypasses the Collector and demo service. The incident-list
+request captures IDs used by the incident detail, evidence, status, and trace
+requests.
 
 ## API endpoints
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | API health check |
+| `GET` | `/api/v1/auth/setup` | Check whether first-time account setup is required |
+| `POST` | `/api/v1/auth/register` | Create the single local account; sets a session cookie |
+| `POST` | `/api/v1/auth/login` | Verify email/password and start a session |
+| `GET` | `/api/v1/auth/me` | Return the current authenticated account |
+| `POST` | `/api/v1/auth/logout` | Revoke the current session and clear its cookie |
 | `POST` | `/v1/traces` | Parse and store OTLP HTTP server spans |
-| `POST` | `/v1/telemetry` | Compatibility endpoint; acknowledges/logs payloads but does not store request events |
+| `POST` | `/v1/telemetry` | Authenticated compatibility endpoint; logs payloads but does not store request events |
 | `GET` | `/api/v1/analytics/overview` | Overall request and latency metrics |
 | `GET` | `/api/v1/analytics/requests` | Request counts grouped into five-minute buckets |
 | `GET` | `/api/v1/services` | Services observed in stored request events |
@@ -177,8 +195,9 @@ the incident detail, evidence, status, and trace requests.
 | `GET` | `/api/v1/incidents/:id/evidence` | Incident record and related trace IDs |
 | `GET` | `/api/v1/traces/:traceId` | Stored request events for a trace |
 
-The API currently has no authentication. Keep it on a trusted local development
-environment.
+Analytics, service, and incident APIs require the session cookie. OTLP
+`/v1/traces` remains available to the locally running Collector and is not
+session-authenticated. Keep the API on a trusted local development environment.
 
 ## Project structure
 
@@ -213,7 +232,9 @@ data/                 Local DuckDB files created at runtime
 - Detection requires at least three errors in a batch and triggers when the
   batch error rate is at least 5% or its P95 latency is at least 1000 ms.
 - Active incidents are deduplicated by service and route.
-- The dashboard is a local MVP and does not include authentication or
-  multi-user access.
+- The dashboard is a local MVP and supports one local account per DuckDB
+  database; it does not include multi-user access.
+- Account recovery is manual; there is no email delivery or password reset
+  flow.
 - Root cause is not inferred automatically; the application presents
   telemetry evidence for a developer to investigate.

@@ -1,10 +1,21 @@
 import express from "express";
 import crypto from "node:crypto";
+import type { RequestHandler } from "express";
+import {
+	createLocalAccount,
+	createLocalSession,
+	deleteLocalSession,
+	getLocalSessionUser,
+	LocalAccountExistsError,
+	normalizeEmail,
+	verifyLocalCredentials,
+} from "./auth/localAuth";
 import { parseRequestEvents } from "./telemetry/parse";
 import {
 	getOverview,
 	getServices,
 	getRequestVolume,
+	getLocalUser,
 	getServiceMetrics,
 	getRouteMetrics,
 	initializeDatabase,
@@ -18,15 +29,61 @@ import {
 } from "./db/duckdb";
 
 const app = express();
-const port = process.env.PORT || 4000;
+const port = Number(process.env.PORT ?? 4000);
+const host = process.env.HOST || "127.0.0.1";
+const sessionCookieName = "northstar_session";
+const sessionMaxAgeSeconds = 24 * 60 * 60;
 
-app.use(express.json());
-app.use((_req, res, next) => {
+app.use(express.json({ limit: "1mb" }));
+app.use((req, res, next) => {
 	res.header("Access-Control-Allow-Origin", "http://localhost:5173");
+	res.header("Access-Control-Allow-Credentials", "true");
 	res.header("Access-Control-Allow-Headers", "Content-Type");
 	res.header("Access-Control-Allow-Methods", "GET,PATCH,POST,OPTIONS");
+	res.header("Vary", "Origin");
+	if (req.method === "OPTIONS") {
+		return res.sendStatus(204);
+	}
 	next();
 });
+
+function getSessionToken(cookieHeader: string | undefined): string | undefined {
+	if (!cookieHeader) return undefined;
+
+	const cookie = cookieHeader
+		.split(";")
+		.map((part) => part.trim())
+		.find((part) => part.startsWith(`${sessionCookieName}=`));
+
+	const token = cookie?.slice(sessionCookieName.length + 1);
+	return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? token : undefined;
+}
+
+function setSessionCookie(res: express.Response, token: string): void {
+	const secureAttribute =
+		process.env.NODE_ENV === "production" ? "; Secure" : "";
+	res.setHeader(
+		"Set-Cookie",
+		`${sessionCookieName}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${sessionMaxAgeSeconds}${secureAttribute}`,
+	);
+}
+
+function clearSessionCookie(res: express.Response): void {
+	res.setHeader(
+		"Set-Cookie",
+		`${sessionCookieName}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0`,
+	);
+}
+
+const requireAuthentication: RequestHandler = async (req, res, next) => {
+	const token = getSessionToken(req.headers.cookie);
+	if (!token || !(await getLocalSessionUser(token))) {
+		clearSessionCookie(res);
+		res.status(401).json({ error: "Authentication required" });
+		return;
+	}
+	next();
+};
 
 app.get("/health", (_req, res) => {
 	res.json({
@@ -35,7 +92,91 @@ app.get("/health", (_req, res) => {
 	});
 });
 
-app.post("/v1/telemetry", (req, res) => {
+app.get("/api/v1/auth/setup", async (_req, res) => {
+	res.setHeader("Cache-Control", "no-store");
+	res.json({ setupRequired: !(await getLocalUser()) });
+});
+
+app.post("/api/v1/auth/register", async (req, res) => {
+	const { name, email, password } = req.body ?? {};
+	if (
+		typeof name !== "string" ||
+		typeof email !== "string" ||
+		typeof password !== "string"
+	) {
+		return res.status(400).json({ error: "Name, email, and password are required" });
+	}
+
+	const trimmedName = name.trim();
+	const normalizedEmail = normalizeEmail(email);
+	if (!trimmedName || trimmedName.length > 80) {
+		return res.status(400).json({ error: "Name must be between 1 and 80 characters" });
+	}
+	if (
+		normalizedEmail.length > 254 ||
+		!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+	) {
+		return res.status(400).json({ error: "Enter a valid email address" });
+	}
+	if (password.length < 12 || Buffer.byteLength(password, "utf8") > 128) {
+		return res.status(400).json({
+			error: "Password must be at least 12 characters and no more than 128 bytes",
+		});
+	}
+
+	try {
+		const user = await createLocalAccount(trimmedName, normalizedEmail, password);
+		const session = await createLocalSession();
+		setSessionCookie(res, session.token);
+		res.setHeader("Cache-Control", "no-store");
+		return res.status(201).json({ user });
+	} catch (error) {
+		if (error instanceof LocalAccountExistsError) {
+			return res.status(409).json({ error: "A local account already exists" });
+		}
+		throw error;
+	}
+});
+
+app.post("/api/v1/auth/login", async (req, res) => {
+	const { email, password } = req.body ?? {};
+	if (typeof email !== "string" || typeof password !== "string") {
+		return res.status(400).json({ error: "Email and password are required" });
+	}
+
+	const user = await verifyLocalCredentials(email, password);
+	if (!user) {
+		return res.status(401).json({ error: "Invalid email or password" });
+	}
+
+	const session = await createLocalSession();
+	setSessionCookie(res, session.token);
+	res.setHeader("Cache-Control", "no-store");
+	res.json({ user });
+});
+
+app.get("/api/v1/auth/me", async (req, res) => {
+	const token = getSessionToken(req.headers.cookie);
+	const user = token ? await getLocalSessionUser(token) : null;
+	if (!user) {
+		clearSessionCookie(res);
+		return res.status(401).json({ error: "Authentication required" });
+	}
+
+	res.setHeader("Cache-Control", "no-store");
+	res.json({ user });
+});
+
+app.post("/api/v1/auth/logout", async (req, res) => {
+	const token = getSessionToken(req.headers.cookie);
+	if (token) {
+		await deleteLocalSession(token);
+	}
+	clearSessionCookie(res);
+	res.status(204).end();
+});
+
+app.post("/v1/telemetry", requireAuthentication, (req, res) => {
 	console.log("Received telemetry:", req.body);
 
 	res.status(202).json({
@@ -63,6 +204,8 @@ app.post("/v1/traces", (req, res) => {
 		res.status(500).json({ error: "Could not store telemetry" });
 	});
 });
+
+app.use("/api/v1", requireAuthentication);
 
 app.get("/api/v1/analytics/overview", async (_req, res) => {
 	res.json(await getOverview());
@@ -157,8 +300,12 @@ async function detectIncidents(events: Awaited<ReturnType<typeof parseRequestEve
 
 initializeDatabase()
 	.then(() => {
-		app.listen(port, () => {
-			console.log(`NorthStar API listening on port ${port}`);
+		app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+			console.error("API request failed:", error);
+			res.status(500).json({ error: "Internal server error" });
+		});
+		app.listen(port, host, () => {
+			console.log(`NorthStar API listening on http://${host}:${port}`);
 		});
 	})
 	.catch((error) => {
