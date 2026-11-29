@@ -172,7 +172,7 @@ export async function insertRequestEvents(events: RequestEvent[]): Promise<void>
 	}
 }
 
-export async function getServices() {
+export async function getServices(rangeHours = 24) {
 	return all<{
 		service_name: string;
 		request_count: number;
@@ -186,12 +186,13 @@ export async function getServices() {
 			avg(duration_ms) AS avg_latency,
 			max(timestamp) AS last_seen
 		FROM request_events
+		WHERE timestamp >= current_timestamp - (? * INTERVAL '1 hour')
 		GROUP BY service_name
 		ORDER BY request_count DESC
-	`);
+	`, [rangeHours]);
 }
 
-export async function getOverview() {
+export async function getOverview(rangeHours = 24) {
 	const rows = await all<{
 		request_count: number;
 		error_count: number;
@@ -206,7 +207,8 @@ export async function getOverview() {
 			avg(duration_ms) AS avg_latency,
 			quantile_cont(duration_ms, 0.95) AS p95_latency
 		FROM request_events
-	`);
+		WHERE timestamp >= current_timestamp - (? * INTERVAL '1 hour')
+	`, [rangeHours]);
 
 	return rows[0] ?? {
 		request_count: 0,
@@ -217,16 +219,17 @@ export async function getOverview() {
 	};
 }
 
-export async function getRequestVolume() {
+export async function getRequestVolume(rangeHours = 24) {
 	return all<{ bucket: Date; request_count: number; error_count: number }>(`
 		SELECT
 			time_bucket(INTERVAL '5 minutes', timestamp) AS bucket,
 			count(*)::INTEGER AS request_count,
 			count(*) FILTER (WHERE status_code >= 400)::INTEGER AS error_count
 		FROM request_events
+		WHERE timestamp >= current_timestamp - (? * INTERVAL '1 hour')
 		GROUP BY bucket
 		ORDER BY bucket
-	`);
+	`, [rangeHours]);
 }
 
 export async function getServiceMetrics(serviceName: string) {
@@ -326,12 +329,13 @@ export async function updateIncidentStatus(id: string, status: string) {
 	);
 }
 
-export async function getIncidents() {
+export async function getIncidents(rangeHours = 24) {
 	return all<Record<string, unknown>>(`
 		SELECT * FROM incidents
 		WHERE status != 'resolved'
+			AND first_detected_at >= current_timestamp - (? * INTERVAL '1 hour')
 		ORDER BY first_detected_at DESC
-	`);
+	`, [rangeHours]);
 }
 
 export async function getIncident(id: string) {

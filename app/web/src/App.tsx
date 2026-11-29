@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -452,15 +452,21 @@ function App() {
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [timeRange, setTimeRange] = useState(24)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [severityFilter, setSeverityFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!showDashboard) return
 
     Promise.all([
-      fetch(`${API_URL}/api/v1/analytics/overview`, { credentials: 'include' }),
-      fetch(`${API_URL}/api/v1/analytics/requests`, { credentials: 'include' }),
-      fetch(`${API_URL}/api/v1/incidents`, { credentials: 'include' }),
-      fetch(`${API_URL}/api/v1/services`, { credentials: 'include' }),
+      fetch(`${API_URL}/api/v1/analytics/overview?rangeHours=${timeRange}`, { credentials: 'include' }),
+      fetch(`${API_URL}/api/v1/analytics/requests?rangeHours=${timeRange}`, { credentials: 'include' }),
+      fetch(`${API_URL}/api/v1/incidents?rangeHours=${timeRange}`, { credentials: 'include' }),
+      fetch(`${API_URL}/api/v1/services?rangeHours=${timeRange}`, { credentials: 'include' }),
     ])
       .then(async (responses) => {
         if (responses.some((response) => response.status === 401)) {
@@ -487,7 +493,18 @@ function App() {
         setDashboardError('Could not load dashboard data. Check that the NorthStar API is running.')
       })
       .finally(() => setLoading(false))
-  }, [showDashboard])
+  }, [showDashboard, timeRange])
+
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        searchRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
 
   const chartData = useMemo(
     () =>
@@ -500,6 +517,36 @@ function App() {
         errors: Number(point.error_count),
       })),
     [volume],
+  )
+
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const filteredServices = useMemo(
+    () =>
+      normalizedSearch
+        ? services.filter((service) => service.service_name.toLowerCase().includes(normalizedSearch))
+        : services,
+    [normalizedSearch, services],
+  )
+  const filteredIncidents = useMemo(
+    () =>
+      incidents.filter((incident) => {
+        const matchesSearch =
+          !normalizedSearch ||
+          [
+            incident.title,
+            incident.service_name,
+            incident.affected_route,
+            incident.status,
+            incident.severity,
+            ...incident.related_trace_ids,
+          ].some((value) => value.toLowerCase().includes(normalizedSearch))
+        const matchesSeverity =
+          severityFilter === 'all' || incident.severity === severityFilter
+        const matchesStatus =
+          statusFilter === 'all' || incident.status === statusFilter
+        return matchesSearch && matchesSeverity && matchesStatus
+      }),
+    [incidents, normalizedSearch, severityFilter, statusFilter],
   )
 
   const navItems = [
@@ -674,7 +721,13 @@ function App() {
         <header className="topbar">
           <div className="search-box">
             <Search size={17} />
-            <input aria-label="Search" placeholder="Search services, traces, incidents..." />
+            <input
+              ref={searchRef}
+              aria-label="Search"
+              placeholder="Search services, traces, incidents..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
             <kbd>⌘ K</kbd>
           </div>
           <div className="topbar-actions">
@@ -696,14 +749,68 @@ function App() {
               <h1>{activeNav}</h1>
             </div>
             <div className="heading-actions">
-              <button className="secondary-button">
+              <label className="range-control">
                 <Clock3 size={16} />
-                Last 24 hours
-              </button>
-              <button className="primary-button">
-                <ListFilter size={16} />
-                Filters
-              </button>
+                <select
+                  aria-label="Telemetry time range"
+                  value={timeRange}
+                  onChange={(event) => setTimeRange(Number(event.target.value))}
+                >
+                  <option value={1}>Last hour</option>
+                  <option value={24}>Last 24 hours</option>
+                  <option value={168}>Last 7 days</option>
+                </select>
+              </label>
+              <div className="filter-control">
+                <button
+                  className="primary-button"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((open) => !open)}
+                >
+                  <ListFilter size={16} />
+                  Filters
+                  {(severityFilter !== 'all' || statusFilter !== 'all') && <span className="filter-count">1</span>}
+                </button>
+                {filtersOpen && (
+                  <div className="filter-popover">
+                    <div>
+                      <label htmlFor="severity-filter">Severity</label>
+                      <select
+                        id="severity-filter"
+                        value={severityFilter}
+                        onChange={(event) => setSeverityFilter(event.target.value)}
+                      >
+                        <option value="all">All severities</option>
+                        <option value="critical">Critical</option>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="status-filter">Status</label>
+                      <select
+                        id="status-filter"
+                        value={statusFilter}
+                        onChange={(event) => setStatusFilter(event.target.value)}
+                      >
+                        <option value="all">All statuses</option>
+                        <option value="open">Open</option>
+                        <option value="acknowledged">Acknowledged</option>
+                      </select>
+                    </div>
+                    <button
+                      className="clear-filter"
+                      onClick={() => {
+                        setSeverityFilter('all')
+                        setStatusFilter('all')
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -745,7 +852,7 @@ function App() {
                 </div>
                 <div className="service-table">
                   <div className="table-head"><span>Service</span><span>Requests</span><span>Errors</span><span>Average latency</span><span>Status</span></div>
-                  {services.length ? services.map((service) => (
+                  {filteredServices.length ? filteredServices.map((service) => (
                     <div className="table-row" key={service.service_name}>
                       <span className="service-name"><i /> {service.service_name}</span>
                       <span>{formatNumber(service.request_count)}</span>
@@ -753,8 +860,10 @@ function App() {
                       <span>{formatLatency(service.avg_latency)}</span>
                       <span><b className="health-pill">{service.error_count ? 'Degraded' : 'Healthy'}</b></span>
                     </div>
-                  )) : (
-                    <div className="table-empty">No services have reported telemetry yet.</div>
+                  )                  ) : (
+                    <div className="table-empty">
+                      {normalizedSearch ? 'No services match your search.' : 'No services have reported telemetry in this time range.'}
+                    </div>
                   )}
                 </div>
               </section>
@@ -815,9 +924,9 @@ function App() {
                 <div><p className="panel-kicker">Investigation queue</p><h2>Active incidents</h2></div>
                 <span className="incident-count">{incidents.length} open</span>
               </div>
-              {incidents.length ? (
+              {filteredIncidents.length ? (
                 <div className="incident-table">
-                  {incidents.map((incident) => (
+                  {filteredIncidents.map((incident) => (
                     <article className="incident-card" key={incident.id}>
                       <div className={`severity-bar ${incident.severity}`} />
                       <div className="incident-main">
@@ -842,8 +951,8 @@ function App() {
               ) : (
                 <div className="empty-incidents">
                   <div className="success-ring"><CircleCheck size={22} /></div>
-                  <strong>No active incidents</strong>
-                  <span>Your services are operating normally.</span>
+                  <strong>{normalizedSearch || severityFilter !== 'all' || statusFilter !== 'all' ? 'No matching incidents' : 'No active incidents'}</strong>
+                  <span>{normalizedSearch || severityFilter !== 'all' || statusFilter !== 'all' ? 'Try changing or clearing the search and filters.' : 'Your services are operating normally.'}</span>
                 </div>
               )}
             </section>

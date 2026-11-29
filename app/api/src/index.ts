@@ -36,7 +36,13 @@ const sessionMaxAgeSeconds = 24 * 60 * 60;
 
 app.use(express.json({ limit: "1mb" }));
 app.use((req, res, next) => {
-	res.header("Access-Control-Allow-Origin", "http://localhost:5173");
+	const origin = req.headers.origin;
+	if (
+		origin === "http://localhost:5173" ||
+		origin === "http://127.0.0.1:5173"
+	) {
+		res.header("Access-Control-Allow-Origin", origin);
+	}
 	res.header("Access-Control-Allow-Credentials", "true");
 	res.header("Access-Control-Allow-Headers", "Content-Type");
 	res.header("Access-Control-Allow-Methods", "GET,PATCH,POST,OPTIONS");
@@ -207,16 +213,21 @@ app.post("/v1/traces", (req, res) => {
 
 app.use("/api/v1", requireAuthentication);
 
-app.get("/api/v1/analytics/overview", async (_req, res) => {
-	res.json(await getOverview());
+function getRangeHours(req: express.Request): number {
+	const value = Number(req.query.rangeHours);
+	return [1, 24, 168].includes(value) ? value : 24;
+}
+
+app.get("/api/v1/analytics/overview", async (req, res) => {
+	res.json(await getOverview(getRangeHours(req)));
 });
 
-app.get("/api/v1/analytics/requests", async (_req, res) => {
-	res.json(await getRequestVolume());
+app.get("/api/v1/analytics/requests", async (req, res) => {
+	res.json(await getRequestVolume(getRangeHours(req)));
 });
 
-app.get("/api/v1/services", async (_req, res) => {
-	res.json(await getServices());
+app.get("/api/v1/services", async (req, res) => {
+	res.json(await getServices(getRangeHours(req)));
 });
 
 app.get("/api/v1/services/:serviceName/metrics", async (req, res) => {
@@ -227,8 +238,8 @@ app.get("/api/v1/services/:serviceName/metrics", async (req, res) => {
 	res.json({ serviceName: req.params.serviceName, metrics, routes });
 });
 
-app.get("/api/v1/incidents", async (_req, res) => {
-	res.json(await getIncidents());
+app.get("/api/v1/incidents", async (req, res) => {
+	res.json(await getIncidents(getRangeHours(req)));
 });
 
 app.get("/api/v1/incidents/:id", async (req, res) => {
