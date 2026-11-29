@@ -55,7 +55,7 @@ Demo Express service
 - OpenTelemetry Collector executable (`otelcol`) available on `PATH` for the
   end-to-end telemetry flow
 
-This project runs directly on the host; Docker is not required.
+This project runs directly on the host.
 
 <img width="1803" height="919" alt="{83D0F6F9-8ED9-41A9-9C69-9AB3C1E66712}" src="https://github.com/user-attachments/assets/4e720177-9915-49d0-a47e-49773a1e053a" />
 
@@ -63,6 +63,9 @@ This project runs directly on the host; Docker is not required.
 
 
 <img width="1470" height="920" alt="{06A384E5-5F9A-4FE8-B2E6-DDA1E682BC30}" src="https://github.com/user-attachments/assets/8bbf0d54-7e51-4a12-8db9-497c090ef4a2" />
+
+<img width="1858" height="933" alt="{601BBD92-2028-4373-9FD4-A885523C50B6}" src="https://github.com/user-attachments/assets/8ab7faf8-c0ed-45b3-b1b4-ed7af583756c" />
+
 
 
 <img width="1827" height="920" alt="{CC631FE7-1BDE-41EC-ADFA-70124320CA9F}" src="https://github.com/user-attachments/assets/a88ac017-6798-4698-b941-1968e4e6f006" />
