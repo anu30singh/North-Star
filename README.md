@@ -57,105 +57,16 @@ Demo Express service
 
 This project runs directly on the host; Docker is not required.
 
-### Install project dependencies
+<img width="1803" height="919" alt="{83D0F6F9-8ED9-41A9-9C69-9AB3C1E66712}" src="https://github.com/user-attachments/assets/4e720177-9915-49d0-a47e-49773a1e053a" />
 
-Each app has its own lockfile. If dependencies are not already present, install
-them separately:
+<img width="1822" height="840" alt="{558B8CC5-64D9-4208-9C0F-FAD51B965B5B}" src="https://github.com/user-attachments/assets/251b32dd-43a4-4f52-9abe-65a6fb9989f9" />
 
-```powershell
-Set-Location 'D:\North-Star\North-Star\app\api'
-npm ci
 
-Set-Location 'D:\North-Star\North-Star\app\demo-service'
-npm ci
+<img width="1470" height="920" alt="{06A384E5-5F9A-4FE8-B2E6-DDA1E682BC30}" src="https://github.com/user-attachments/assets/8bbf0d54-7e51-4a12-8db9-497c090ef4a2" />
 
-Set-Location 'D:\North-Star\North-Star\app\web'
-npm ci
-```
 
-Review current dependency audit findings before installing or exposing these
-development services. Earlier audits reported advisories in the API and demo
-service dependency trees. This prototype is not intended for public or
-production deployment.
+<img width="1827" height="920" alt="{CC631FE7-1BDE-41EC-ADFA-70124320CA9F}" src="https://github.com/user-attachments/assets/a88ac017-6798-4698-b941-1968e4e6f006" />
 
-## Run locally
-
-Run each component in a separate PowerShell terminal. Start the API first, then
-the Collector, demo service, and dashboard.
-
-### 1. NorthStar API
-
-```powershell
-Set-Location 'D:\North-Star\North-Star\app\api'
-npm run dev
-```
-
-The API listens on `http://localhost:4000`. By default, DuckDB data is stored
-under `data\northstar-v2.duckdb` in the repository. Set `DATA_DIR` to override
-the storage directory. The API binds to `127.0.0.1` by default.
-
-On the first visit, choose **Get started** to create the one local account.
-Use its email and password on subsequent visits. The dashboard uses an
-HttpOnly session cookie that expires after 24 hours. Passwords are hashed with
-Node.js `scrypt`; the database stores the salt and hash, not the password.
-
-This local MVP does not send email and has no self-service password recovery.
-Keep the DuckDB file backed up; losing the account password requires local
-account recovery outside the app.
-
-### 2. OpenTelemetry Collector
-
-From the repository root:
-
-```powershell
-Set-Location 'D:\North-Star\North-Star'
-otelcol --config .\otel-collector\config.yaml
-```
-
-The Collector listens for OTLP/HTTP on port `4318` and exports spans to
-`http://localhost:4000/v1/traces`.
-
-### 3. Demo service
-
-```powershell
-Set-Location 'D:\North-Star\North-Star\app\demo-service'
-$env:PORT = "3000"
-$env:OTEL_EXPORTER_OTLP_ENDPOINT = "http://localhost:4318/v1/traces"
-$env:FAILURE_RATE = "20"
-$env:FORCED_LATENCY_MS = "450"
-npm run dev
-```
-
-`FAILURE_RATE` is the approximate percentage of payment requests that return
-HTTP 500. `FORCED_LATENCY_MS` is the response delay. Set both to `0` to disable
-the simulation.
-
-### 4. Dashboard
-
-```powershell
-Set-Location 'D:\North-Star\North-Star\app\web'
-npm run dev
-```
-
-Open `http://localhost:5173`.
-
-### Generate demo traffic
-
-With the demo service running, send requests to its payment endpoint. Simulated
-HTTP 500 responses are expected when failures are enabled.
-
-```powershell
-1..25 | ForEach-Object {
-    try {
-        Invoke-WebRequest "http://localhost:3000/payments" -Method POST `
-            -ContentType "application/json" -Body '{"amount":499}'
-    } catch {
-        Write-Output "Payment request returned an expected simulated failure."
-    }
-}
-```
-
-Refresh the dashboard to load the latest metrics.
 
 ## Postman
 
@@ -168,10 +79,7 @@ Run **Check first-time setup**, then **Create first local account** once, or
 **Login** if the account already exists. Postman stores the HttpOnly cookie in
 its cookie jar. Then run **API health** and **Ingest OTLP trace batch (creates
 demo data)**. The sample sends six request spans directly to the API, stores
-them in DuckDB, and may create an incident. This is a useful API/dashboard
-demo, but it bypasses the Collector and demo service. The incident-list
-request captures IDs used by the incident detail, evidence, status, and trace
-requests.
+them in DuckDB, and may create an incident.
 
 ## API endpoints
 
@@ -227,14 +135,10 @@ data/                 Local DuckDB files created at runtime
 
 ## Current MVP limitations
 
-- Incident rules are hard-coded and evaluated against each incoming trace
-  batch, rather than a configurable rolling time window.
 - Detection requires at least three errors in a batch and triggers when the
   batch error rate is at least 5% or its P95 latency is at least 1000 ms.
 - Active incidents are deduplicated by service and route.
 - The dashboard is a local MVP and supports one local account per DuckDB
-  database; it does not include multi-user access.
-- Account recovery is manual; there is no email delivery or password reset
-  flow.
+  database.
 - Root cause is not inferred automatically; the application presents
   telemetry evidence for a developer to investigate.
