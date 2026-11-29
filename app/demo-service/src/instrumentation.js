@@ -3,7 +3,7 @@ import { getNodeAutoInstrumentations } from "@opentelemetry/auto-instrumentation
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 
 const traceExporter = new OTLPTraceExporter({
-	url: "http://localhost:4318/v1/traces",
+	url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "http://localhost:4318/v1/traces",
 });
 
 const sdk = new NodeSDK({

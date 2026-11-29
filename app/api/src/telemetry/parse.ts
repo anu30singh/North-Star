@@ -160,3 +160,54 @@ export function parseRequestEvent(
 		traceId: selectedSpan.traceId,
 	};
 }
+
+export function parseRequestEvents(payload: OtlpPayload): RequestEvent[] {
+	const events: RequestEvent[] = [];
+
+	for (const resourceSpan of payload.resourceSpans ?? []) {
+		const serviceName =
+			getAttribute(resourceSpan.resource?.attributes, "service.name") ??
+			"unknown-service";
+
+		for (const scopeSpan of resourceSpan.scopeSpans ?? []) {
+			for (const span of scopeSpan.spans ?? []) {
+				const method = getAttribute(
+					span.attributes,
+					"http.request.method",
+				);
+				const statusCode = getAttribute(
+					span.attributes,
+					"http.response.status_code",
+				);
+
+				if (!method || !statusCode || !span.traceId) continue;
+
+				const startTimeNs = Number(span.startTimeUnixNano);
+				const endTimeNs = Number(span.endTimeUnixNano);
+
+				if (
+					!Number.isFinite(startTimeNs) ||
+					!Number.isFinite(endTimeNs)
+				) continue;
+
+				const route =
+					getAttribute(span.attributes, "http.route") ??
+					getAttribute(span.attributes, "url.path") ??
+					span.name ??
+					"unknown";
+
+				events.push({
+					timestamp: new Date(startTimeNs / 1_000_000),
+					serviceName,
+					route,
+					method,
+					statusCode: Number(statusCode),
+					durationMs: (endTimeNs - startTimeNs) / 1_000_000,
+					traceId: span.traceId,
+				});
+			}
+		}
+	}
+
+	return events;
+}

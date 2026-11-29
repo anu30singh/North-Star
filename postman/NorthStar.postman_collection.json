@@ -1,0 +1,284 @@
+{
+  "info": {
+    "_postman_id": "62a8d62c-6f9c-45b7-90ef-63ccbd28f37b",
+    "name": "NorthStar API",
+    "description": "Requests for the NorthStar local API. Import the NorthStar Local environment and set it active. The OTLP sample writes six request events and may open an incident for demo-service /payments.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "API health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('API is healthy', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Telemetry ingestion",
+      "item": [
+        {
+          "name": "Ingest OTLP trace batch (creates demo data)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resourceSpans\": [\n    {\n      \"resource\": {\n        \"attributes\": [\n          { \"key\": \"service.name\", \"value\": { \"stringValue\": \"demo-service\" } }\n        ]\n      },\n      \"scopeSpans\": [\n        {\n          \"scope\": { \"name\": \"northstar-postman-example\", \"version\": \"1.0.0\" },\n          \"spans\": [\n            {\n              \"traceId\": \"00000000000000000000000000000001\",\n              \"spanId\": \"0000000000000001\",\n              \"name\": \"POST /payments\",\n              \"kind\": 2,\n              \"startTimeUnixNano\": \"1795933988000000000\",\n              \"endTimeUnixNano\": \"1795933989800000000\",\n              \"attributes\": [\n                { \"key\": \"http.request.method\", \"value\": { \"stringValue\": \"POST\" } },\n                { \"key\": \"http.response.status_code\", \"value\": { \"intValue\": \"500\" } },\n                { \"key\": \"http.route\", \"value\": { \"stringValue\": \"/payments\" } }\n              ]\n            },\n            {\n              \"traceId\": \"00000000000000000000000000000002\",\n              \"spanId\": \"0000000000000002\",\n              \"name\": \"POST /payments\",\n              \"kind\": 2,\n              \"startTimeUnixNano\": \"1795933989000000000\",\n              \"endTimeUnixNano\": \"1795933990800000000\",\n              \"attributes\": [\n                { \"key\": \"http.request.method\", \"value\": { \"stringValue\": \"POST\" } },\n                { \"key\": \"http.response.status_code\", \"value\": { \"intValue\": \"500\" } },\n                { \"key\": \"http.route\", \"value\": { \"stringValue\": \"/payments\" } }\n              ]\n            },\n            {\n              \"traceId\": \"00000000000000000000000000000003\",\n              \"spanId\": \"0000000000000003\",\n              \"name\": \"POST /payments\",\n              \"kind\": 2,\n              \"startTimeUnixNano\": \"1795933990000000000\",\n              \"endTimeUnixNano\": \"1795933991800000000\",\n              \"attributes\": [\n                { \"key\": \"http.request.method\", \"value\": { \"stringValue\": \"POST\" } },\n                { \"key\": \"http.response.status_code\", \"value\": { \"intValue\": \"500\" } },\n                { \"key\": \"http.route\", \"value\": { \"stringValue\": \"/payments\" } }\n              ]\n            },\n            {\n              \"traceId\": \"00000000000000000000000000000004\",\n              \"spanId\": \"0000000000000004\",\n              \"name\": \"POST /payments\",\n              \"kind\": 2,\n              \"startTimeUnixNano\": \"1795933991000000000\",\n              \"endTimeUnixNano\": \"1795933992800000000\",\n              \"attributes\": [\n                { \"key\": \"http.request.method\", \"value\": { \"stringValue\": \"POST\" } },\n                { \"key\": \"http.response.status_code\", \"value\": { \"intValue\": \"500\" } },\n                { \"key\": \"http.route\", \"value\": { \"stringValue\": \"/payments\" } }\n              ]\n            },\n            {\n              \"traceId\": \"00000000000000000000000000000005\",\n              \"spanId\": \"0000000000000005\",\n              \"name\": \"POST /payments\",\n              \"kind\": 2,\n              \"startTimeUnixNano\": \"1795933992000000000\",\n              \"endTimeUnixNano\": \"1795933992250000000\",\n              \"attributes\": [\n                { \"key\": \"http.request.method\", \"value\": { \"stringValue\": \"POST\" } },\n                { \"key\": \"http.response.status_code\", \"value\": { \"intValue\": \"201\" } },\n                { \"key\": \"http.route\", \"value\": { \"stringValue\": \"/payments\" } }\n              ]\n            },\n            {\n              \"traceId\": \"00000000000000000000000000000006\",\n              \"spanId\": \"0000000000000006\",\n              \"name\": \"POST /payments\",\n              \"kind\": 2,\n              \"startTimeUnixNano\": \"1795933993000000000\",\n              \"endTimeUnixNano\": \"1795933993250000000\",\n              \"attributes\": [\n                { \"key\": \"http.request.method\", \"value\": { \"stringValue\": \"POST\" } },\n                { \"key\": \"http.response.status_code\", \"value\": { \"intValue\": \"201\" } },\n                { \"key\": \"http.route\", \"value\": { \"stringValue\": \"/payments\" } }\n              ]\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/v1/traces",
+            "description": "Stores four failed and two successful payment requests. The batch meets the current incident threshold. Repeated runs add more events; unresolved incidents for the same service/route are deduplicated."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Trace batch accepted', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().accepted).to.eql(6);",
+                  "});",
+                  "pm.collectionVariables.set('traceId', '00000000000000000000000000000001');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Compatibility telemetry endpoint (does not store events)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"This endpoint currently acknowledges and logs payloads only. Use /v1/traces to store request events.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/v1/telemetry",
+            "description": "Compatibility endpoint: responds 202 but currently does not persist telemetry."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analytics",
+      "item": [
+        {
+          "name": "Overview metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/overview"
+          }
+        },
+        {
+          "name": "Request volume by five-minute bucket",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/analytics/requests"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Services",
+      "item": [
+        {
+          "name": "List services",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/services"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Service list returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Service metrics and routes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/services/{{serviceName}}/metrics"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Incidents",
+      "item": [
+        {
+          "name": "List active incidents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/incidents"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Incident list returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.be.an('array');",
+                  "});",
+                  "const incidents = pm.response.json();",
+                  "if (incidents.length) {",
+                  "  pm.collectionVariables.set('incidentId', incidents[0].id);",
+                  "  const traceIds = String(incidents[0].related_trace_ids || '').split(',');",
+                  "  if (traceIds[0]) pm.collectionVariables.set('traceId', traceIds[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get incident",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/incidents/{{incidentId}}"
+          }
+        },
+        {
+          "name": "Get incident evidence",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/evidence"
+          }
+        },
+        {
+          "name": "Acknowledge incident",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"acknowledged\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/status"
+          }
+        },
+        {
+          "name": "Resolve incident",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"resolved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/incidents/{{incidentId}}/status",
+            "description": "Resolves the incident. Resolved incidents no longer appear in the active incident list."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Traces",
+      "item": [
+        {
+          "name": "Get request events for trace",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/traces/{{traceId}}"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000"
+    },
+    {
+      "key": "serviceName",
+      "value": "demo-service"
+    },
+    {
+      "key": "incidentId",
+      "value": "replace-after-listing-incidents"
+    },
+    {
+      "key": "traceId",
+      "value": "00000000000000000000000000000001"
+    }
+  ]
+}
